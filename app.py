@@ -131,7 +131,7 @@ def extraer_con_gemini(texto, reintentos=3):
 st.set_page_config(page_title="Generador Automático de Actas", layout="centered")
 
 st.markdown("<h1 style='text-align: center;'>📄 Generador Automático Actas de Reunion</h1>", unsafe_allow_html=True)
-st.markdown("<p style='text-align: center; color: gray;'>Clínica La Ermita · Procesos </p>", unsafe_allow_html=True)
+st.markdown("<p style='text-align: center; color: gray;'>Clínica La Ermita</p>", unsafe_allow_html=True)
 
 transcripcion = st.text_area("✍️ Pega aquí la transcripción de la reunión", height=300)
 
