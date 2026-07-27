@@ -9,7 +9,7 @@ import time
 from datetime import datetime
 
 # ==========================================================
-# CONFIGURACIÓN - SOLO GOOGLE API KEY (SIN CAMBIOS)
+# CONFIGURACIÓN - SOLO GOOGLE API KEY
 # ==========================================================
 
 try:
@@ -58,7 +58,7 @@ def normalizar_listas(data):
     return data
 
 def extraer_con_gemini(texto, reintentos=3):
-    """Versión original: extrae los campos básicos para la plantilla."""
+    """Versión original (no se usa, pero se mantiene por compatibilidad)."""
     prompt = f"""
     Analiza el siguiente texto y extrae la información para los siguientes campos. 
     Devuelve SOLO un JSON válido. Si no hay información, usa "N/A" o [] según corresponda.
@@ -132,22 +132,17 @@ def preprocesar_transcripcion(texto):
     - Elimina líneas vacías excesivas.
     - Normaliza espacios y saltos de línea.
     """
-    # Eliminar marcas de tiempo y nombres de oradores (ej. "Speaker 1: 00:00")
     texto = re.sub(r'Speaker\s*\d+:\s*\d+:\d+\s*', '', texto)
-    texto = re.sub(r'\d+:\d+\s*', '', texto)  # Eliminar cualquier timestamp suelto
-    # Eliminar líneas que solo contienen números o guiones
+    texto = re.sub(r'\d+:\d+\s*', '', texto)
     lineas = texto.split('\n')
     lineas_filtradas = [l for l in lineas if l.strip() and not re.match(r'^[\d\s\-]+$', l.strip())]
     texto = '\n'.join(lineas_filtradas)
-    # Normalizar espacios múltiples
     texto = re.sub(r'\s+', ' ', texto).strip()
     return texto
 
 def extraer_con_gemini_detallado(texto, reintentos=3):
     """
-    Versión mejorada del extractor: pide a Gemini un análisis mucho más profundo,
-    incluyendo problemas, soluciones, argumentos, decisiones y un desarrollo narrativo
-    extenso para cada tema, tal como se ha trabajado en los ejemplos.
+    Versión mejorada: pide a Gemini un análisis profundo.
     """
     prompt = f"""
     Eres un asistente experto en la redacción de actas de reunión. 
@@ -218,14 +213,11 @@ def extraer_con_gemini_detallado(texto, reintentos=3):
                     datos[lista] = []
             # Normalizar listas (usando la función existente)
             datos = normalizar_listas(datos)
-            # Agregar nota final si no vino en el JSON (la extraemos de DESARROLLO_...)
+            # Si no hay nota final, extraer de la conclusión
             if "NOTA_FINAL" not in datos or datos["NOTA_FINAL"] == "N/A":
-                # Intentar extraer una nota final de la conclusión general
                 if "DESARROLLO_DE_LA_REUNION_Y_CONCLUSIONES" in datos:
-                    # Tomar el último párrafo como nota final
                     partes = datos["DESARROLLO_DE_LA_REUNION_Y_CONCLUSIONES"].split('\n')
                     if partes:
-                        # Buscar un párrafo que parezca conclusión
                         for p in reversed(partes):
                             if "conclusión" in p.lower() or "resumen" in p.lower():
                                 datos["NOTA_FINAL"] = p.strip()
@@ -244,12 +236,11 @@ def extraer_con_gemini_detallado(texto, reintentos=3):
 def enriquecer_datos(datos):
     """
     Post‑procesamiento: valida y enriquece los datos extraídos.
-    - Si no hay participantes, intenta inferirlos de los compromisos o del texto.
+    - Si no hay participantes, intenta inferirlos de los compromisos.
     - Asegura que los compromisos tengan fecha o N/A.
     """
     # Inferir participantes si están vacíos
     if not datos.get("asistentes_reunion") and datos.get("compromisos_r"):
-        # Extraer nombres de los responsables de los compromisos
         nombres = set()
         for c in datos["compromisos_r"]:
             if c.get("responsable") and c["responsable"] != "N/A":
@@ -259,54 +250,19 @@ def enriquecer_datos(datos):
                 "nombreasistentereu": nombre,
                 "cargoasistentereunion": "N/A"
             })
-    # Si aún no hay participantes, agregar uno por defecto
     if not datos.get("asistentes_reunion"):
         datos["asistentes_reunion"].append({
             "nombreasistentereu": "No especificado",
             "cargoasistentereunion": "N/A"
         })
-    # Asegurar que cada compromiso tenga fecha
+    # Asegurar fecha en compromisos
     for c in datos.get("compromisos_r", []):
         if "fechaejecucion" not in c or not c["fechaejecucion"]:
             c["fechaejecucion"] = "N/A"
     return datos
 
-def generar_resumen(datos):
-    """
-    Genera un resumen ejecutivo en texto plano a partir de los datos extraídos.
-    """
-    resumen = []
-    resumen.append("## RESUMEN EJECUTIVO")
-    resumen.append("")
-    resumen.append(f"**Fecha:** {datos.get('fecha', 'N/A')}")
-    resumen.append(f"**Hora:** {datos.get('hora_inicio', 'N/A')} - {datos.get('hora_fin', 'N/A')}")
-    resumen.append(f"**Ciudad:** {datos.get('ciudad', 'N/A')}")
-    resumen.append(f"**Sede:** {datos.get('sede', 'N/A')}")
-    resumen.append("")
-    resumen.append(f"**Objetivo:** {datos.get('objetivo_de_la_reunion', 'N/A')}")
-    resumen.append("")
-    resumen.append("### Principales temas tratados")
-    for idx, tema in enumerate(datos.get("temas_tratados", []), 1):
-        resumen.append(f"{idx}. **{tema.get('tema', 'Sin título')}**")
-        # Mostrar solo las primeras 150 palabras del desarrollo
-        desarrollo = tema.get('desarrollo', '')
-        if len(desarrollo) > 300:
-            desarrollo = desarrollo[:300] + "..."
-        resumen.append(f"   {desarrollo}")
-        resumen.append("")
-    resumen.append("### Compromisos principales")
-    for c in datos.get("compromisos_r", []):
-        resumen.append(f"- **{c.get('compromiso', 'N/A')}** (Responsable: {c.get('responsable', 'N/A')})")
-    resumen.append("")
-    resumen.append(f"**Próxima reunión:** {datos.get('tema_proxima_reunion', 'N/A')} - {datos.get('fecha_proxima_reunion', 'N/A')}")
-    resumen.append("")
-    if datos.get("nota_final"):
-        resumen.append("### Nota final")
-        resumen.append(datos["nota_final"])
-    return "\n".join(resumen)
-
 # ==========================================================
-# INTERFAZ MEJORADA (CON NUEVAS OPCIONES)
+# INTERFAZ SIMPLIFICADA (SOLO LO ESENCIAL)
 # ==========================================================
 
 st.set_page_config(page_title="Generador Automático de Actas", layout="centered")
@@ -314,58 +270,22 @@ st.set_page_config(page_title="Generador Automático de Actas", layout="centered
 st.markdown("<h1 style='text-align: center;'>📄 Generador Automático Actas de Reunión</h1>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center; color: gray;'>Clínica La Ermita · Procesos</p>", unsafe_allow_html=True)
 
-# Nuevo: selector de modo
-modo = st.radio(
-    "Selecciona el nivel de detalle:",
-    ["Normal (rápido)", "Detallado (más completo)"],
-    index=0,
-    horizontal=True
-)
-
 transcripcion = st.text_area("✍️ Pega aquí la transcripción de la reunión", height=300)
 
-col1, col2 = st.columns(2)
-with col1:
-    generar_btn = st.button("🚀 Generar Acta", type="primary", use_container_width=True)
-with col2:
-    previsualizar_btn = st.button("👁️ Previsualizar Acta", type="secondary", use_container_width=True)
-
-# Opción para subir archivo
-archivo_subido = st.file_uploader("O sube un archivo de texto con la transcripción", type=["txt", "md"])
-
-if archivo_subido:
-    transcripcion = archivo_subido.read().decode("utf-8")
-    st.info("✅ Transcripción cargada desde archivo.")
-
-if generar_btn or previsualizar_btn:
+if st.button("🚀 Generar Acta", type="primary", use_container_width=True):
     if not transcripcion or len(transcripcion.strip()) < 30:
         st.warning("⚠️ Ingresa un texto más detallado (mínimo 30 caracteres).")
     else:
-        with st.spinner("Procesando con Gemini ..."):
+        with st.spinner("Procesando con Gemini (modo detallado) ..."):
             try:
                 # Preprocesar la transcripción
                 texto_limpio = preprocesar_transcripcion(transcripcion)
                 
-                # Elegir función de extracción según modo
-                if modo == "Normal (rápido)":
-                    datos = extraer_con_gemini(texto_limpio)
-                    # En modo normal, no se enriquecen tanto (ya lo hace la función original)
-                else:
-                    datos = extraer_con_gemini_detallado(texto_limpio)
-                    datos = enriquecer_datos(datos)
+                # Extraer con el modo detallado
+                datos = extraer_con_gemini_detallado(texto_limpio)
+                datos = enriquecer_datos(datos)
                 
-                # Si el usuario solo quiere previsualizar
-                if previsualizar_btn:
-                    st.subheader("📋 Vista previa del acta")
-                    if modo == "Detallado (más completo)":
-                        resumen = generar_resumen(datos)
-                        st.markdown(resumen)
-                    else:
-                        # Para modo normal, mostrar los campos principales
-                        st.json(datos)
-                    st.stop()
-                
-                # --- Flujo normal: generar Word ---
+                # Cargar plantilla y generar Word
                 template_path = "templates/CLINICA LA ERMITA.docx"
                 if not os.path.exists(template_path):
                     st.error("❌ No se encuentra la plantilla. Verifica la carpeta 'templates'.")
@@ -379,8 +299,6 @@ if generar_btn or previsualizar_btn:
                 output.seek(0)
                 
                 st.success("✅ Acta generada correctamente")
-                
-                # Descarga del Word
                 st.download_button(
                     label="📥 Descargar Acta (Word)",
                     data=output,
@@ -388,20 +306,6 @@ if generar_btn or previsualizar_btn:
                     mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                     use_container_width=True
                 )
-                
-                # Si es modo detallado, ofrecer también descarga en Markdown
-                if modo == "Detallado (más completo)":
-                    resumen_texto = generar_resumen(datos)
-                    st.download_button(
-                        label="📄 Descargar Resumen (Markdown)",
-                        data=resumen_texto,
-                        file_name=f"resumen_acta_{datetime.now().strftime('%Y%m%d_%H%M')}.md",
-                        mime="text/markdown",
-                        use_container_width=True
-                    )
-                    # Mostrar el resumen en la interfaz
-                    with st.expander("📖 Ver resumen ejecutivo"):
-                        st.markdown(resumen_texto)
                 
             except Exception as e:
                 st.error(f"❌ Error: {e}")
