@@ -270,6 +270,24 @@ st.set_page_config(page_title="Generador Automático de Actas", layout="centered
 st.markdown("<h1 style='text-align: center;'>📄 Generador Automático Actas de Reunión</h1>", unsafe_allow_html=True)
 st.markdown("<p style='text-align: center; color: gray;'>Clínica La Ermita · Procesos</p>", unsafe_allow_html=True)
 
+# --- NUEVO: Selector de plantilla ---
+st.markdown("### 🧾 Formato del acta")
+tipo_acta = st.radio(
+    "Selecciona el tipo de plantilla a usar:",
+    options=["Interna (Clínica La Ermita)", "Externa"],
+    index=0,  # Por defecto la interna
+    horizontal=True,
+    help="La plantilla interna es la estándar de Clínica La Ermita. La externa se usa para actas de reuniones con terceros."
+)
+
+# Mapear la selección al archivo .docx
+plantillas = {
+    "Interna (Clínica La Ermita)": "CLINICA LA ERMITA.docx",
+    "Externa": "EXTERNO.docx"
+}
+template_path = os.path.join("templates", plantillas[tipo_acta])
+# --- Fin selector ---
+
 transcripcion = st.text_area("✍️ Pega aquí la transcripción de la reunión", height=300)
 
 if st.button("🚀 Generar Acta", type="primary", use_container_width=True):
@@ -285,10 +303,9 @@ if st.button("🚀 Generar Acta", type="primary", use_container_width=True):
                 datos = extraer_con_gemini_detallado(texto_limpio)
                 datos = enriquecer_datos(datos)
                 
-                # Cargar plantilla y generar Word
-                template_path = "templates/CLINICA LA ERMITA.docx"
+                # Verificar que la plantilla seleccionada existe
                 if not os.path.exists(template_path):
-                    st.error("❌ No se encuentra la plantilla. Verifica la carpeta 'templates'.")
+                    st.error(f"❌ No se encuentra la plantilla '{plantillas[tipo_acta]}'. Verifica la carpeta 'templates'.")
                     st.stop()
                 
                 doc = DocxTemplate(template_path)
