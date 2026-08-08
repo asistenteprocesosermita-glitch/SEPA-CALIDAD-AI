@@ -274,7 +274,7 @@ st.markdown("<p style='text-align: center; color: gray;'></p>", unsafe_allow_htm
 st.markdown("### 🧾 Formato del acta")
 tipo_acta = st.radio(
     "Selecciona el tipo de plantilla a usar:",
-    options=["Interna , "Externa"],
+    options=["Interna", "Externa"],   # ← CORREGIDO: ahora sí está bien cerrada la comilla
     index=0,  # Por defecto la interna
     horizontal=True,
     help="La plantilla interna es la estándar de Clínica La Ermita. La externa se usa para actas de reuniones con terceros."
